@@ -1,0 +1,70 @@
+name: Build iOS Sideload IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      relax_xcode_pin:
+        description: "Accept the runner's Xcode/iOS SDK build instead of the pinned 27A266a/24A430 (the IPA then won't reproduce byte for byte)"
+        type: boolean
+        default: true
+
+jobs:
+  build-ios:
+    name: Build iOS IPA (arm64)
+    runs-on: xcode-27
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          # src-tauri/vendor/grindr-google-oauth-webextension is compiled into the app
+          submodules: recursive
+
+      - name: Select Xcode 27
+        run: |
+          xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$xcode" ]; then
+            sudo xcode-select -s "$xcode"
+          fi
+          if ! xcodebuild -version | grep -q '^Xcode 27'; then
+            echo "::error::no Xcode 27 selected; installed: $(ls -d /Applications/Xcode*.app | xargs)"
+            exit 1
+          fi
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-build-version
+
+      # The pins live in scripts/ios/sideload.ts. The build refuses a dirty
+      # checkout, so the change is committed locally (never pushed).
+      - name: Relax Xcode/iOS SDK pin
+        if: ${{ inputs.relax_xcode_pin }}
+        run: |
+          xcode_build=$(xcodebuild -version | awk '/Build version/ {print $3}')
+          sdk_build=$(xcrun --sdk iphoneos --show-sdk-build-version)
+          echo "Runner has Xcode build $xcode_build, iOS SDK build $sdk_build"
+          sed -i '' \
+            -e "s/XCODE_BUILD = \"[^\"]*\"/XCODE_BUILD = \"$xcode_build\"/" \
+            -e "s/IPHONEOS_SDK_BUILD = \"[^\"]*\"/IPHONEOS_SDK_BUILD = \"$sdk_build\"/" \
+            scripts/ios/sideload.ts
+          grep -E 'XCODE_BUILD =|IPHONEOS_SDK_BUILD =' scripts/ios/sideload.ts
+          if ! git diff --quiet; then
+            git -c user.name=ci -c user.email=ci@localhost commit -qam "ci: pin runner Xcode $xcode_build / SDK $sdk_build"
+          fi
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@main
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      # Runs `nix run .#build-ios`, which installs JS deps itself (bun ci)
+      - name: Build iOS sideload IPA
+        run: bun run package:ios
+
+      - name: Upload iOS IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: open-grind-ios-sideload
+          path: src-tauri/target/release/artifacts/*.ipa
+          if-no-files-found: error
+          retention-days: 14
