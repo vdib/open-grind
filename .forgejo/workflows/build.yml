@@ -104,7 +104,9 @@ jobs:
         with:
           name: open-grind-unsigned-android-${{ matrix.provider }}
           path: out/
-          retention-days: 1
+          retention-days: 2
+      - name: List the checksums
+        run: cd out && sha256sum -- *
 
   build-linux:
     if: >-
@@ -159,7 +161,9 @@ jobs:
         with:
           name: open-grind-unsigned-linux-${{ matrix.provider }}
           path: out/
-          retention-days: 1
+          retention-days: 2
+      - name: List the checksums
+        run: cd out && sha256sum -- *
 
   build-linux-arm64:
     if: >-
@@ -214,7 +218,9 @@ jobs:
         with:
           name: open-grind-unsigned-linux-arm64-${{ matrix.provider }}
           path: out/
-          retention-days: 1
+          retention-days: 2
+      - name: List the checksums
+        run: cd out && sha256sum -- *
 
   build-windows-x64:
     if: >-
@@ -266,7 +272,9 @@ jobs:
         with:
           name: open-grind-unsigned-windows-x86_64-${{ matrix.provider }}
           path: out/
-          retention-days: 1
+          retention-days: 2
+      - name: List the checksums
+        run: cd out && sha256sum -- *
 
   build-windows-arm64:
     if: >-
@@ -318,7 +326,9 @@ jobs:
         with:
           name: open-grind-unsigned-windows-arm64-${{ matrix.provider }}
           path: out/
-          retention-days: 1
+          retention-days: 2
+      - name: List the checksums
+        run: cd out && sha256sum -- *
 
   verify:
     needs:

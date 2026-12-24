@@ -42,7 +42,7 @@ shasum -a 256 src-tauri/gen/android/gradle/wrapper/gradle-wrapper.jar
 
 ## Rebuilds on GitHub
 
-GitHub rebuilds every release after v0.1.0-rc.2.1 from its signed tag in the [official mirror](https://github.com/open-grind/open-grind), macOS and iOS included. Maintainers sign a release only if GitHub built the same files. Once it is published, GitHub compares the published files with its own builds and attests them.
+GitHub rebuilds every release after v0.1.0-rc.2.1 from its signed tag in the [official mirror](https://github.com/open-grind/open-grind), macOS and iOS included. Releases are signed without this check. Once a release is published, GitHub compares the published files with its own builds and attests them only if they match. The IPA is attested separately and can follow later, because GitHub often has no Mac with Xcode 27 free.
 
 Check the attestation of a downloaded file with the [GitHub CLI](https://cli.github.com):
 
@@ -304,10 +304,14 @@ fi
     | Checkout path and `CARGO_HOME`                    | remapped to `/open-grind` and `/cargo` by `nix/common.nix` and `nix/ios.nix` |
     | `Info.plist`                                      | rewritten with sorted keys and without `BuildMachineOSBuild`                 |
     | Mach-O `LC_UUID`                                  | recomputed from the stripped binary, also in the archive's dSYM              |
+    | SwiftRs, the Swift package Tauri uses             | commit in `src-tauri/patches/tauri@2.11.6.patch`                             |
+    | Objective-C stubs                                 | `-objc_stubs_small` in `src-tauri/gen/apple/project.yml`                     |
     | Ad-hoc signature                                  | `flake.lock` (nixpkgs `rcodesign`)                                           |
     | Zip archive                                       | `flake.lock` (nixpkgs `zip`)                                                 |
     | `codesign_allocate`                               | `flake.lock` (nixpkgs `cctools`)                                             |
     | App icon (`Assets.car`)                           | `src-tauri/gen/apple/AppIcon/`, committed (`actool` output varies)           |
+
+Up to v0.1.0-rc.2.1, `ld` picks one of two equal entries for these stubs at random, so only about every second build matches the release. If yours doesn't, build again.
 
 The IPA is signed ad-hoc without entitlements, so sideloaders re-sign it with their own identity. It leaves out the notification service extension, which only works with Open Grind's push entitlement.
 
