@@ -15,7 +15,7 @@ on:
 jobs:
   build-ios:
     name: Build iOS IPA (arm64)
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 90
 
     steps:
@@ -26,14 +26,14 @@ jobs:
           # src-tauri/vendor/grindr-google-oauth-webextension is compiled into the app
           submodules: recursive
 
-      - name: Select Xcode 27
+      - name: Select Xcode
         run: |
-          xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
+          xcode=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
           if [ -n "$xcode" ]; then
             sudo xcode-select -s "$xcode"
           fi
-          if ! xcodebuild -version | grep -q '^Xcode 27'; then
-            echo "::error::no Xcode 27 selected; installed: $(ls -d /Applications/Xcode*.app | xargs)"
+          if ! xcodebuild -version | grep -q '^Xcode 26'; then
+            echo "::error::no Xcode 26 selected; installed: $(ls -d /Applications/Xcode*.app | xargs)"
             exit 1
           fi
           xcodebuild -version
