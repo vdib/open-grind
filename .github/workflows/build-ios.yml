@@ -20,7 +20,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
           # src-tauri/vendor/grindr-google-oauth-webextension is compiled into the app
@@ -67,7 +67,7 @@ jobs:
         run: bun run package:ios
 
       - name: Upload iOS IPA artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: open-grind-ios-sideload
           path: src-tauri/target/release/artifacts/*.ipa
