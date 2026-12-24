@@ -12,6 +12,12 @@ See [sveltejs/kit#15313](https://github.com/sveltejs/kit/issues/15313). Kit 3 so
 
 `patchedDependencies` is linked to exact version, and bun silently drops an entry that no longer resolves, so a SvelteKit version bump disables this patch. Regenerate it as described above, replace the old key, and confirm `bun.lock` still lists it.
 
+## `svelte`
+
+On WebKit, every conversation stayed in memory after it was closed. A transition first plays an empty animation for its delay and cancels it in that animation's `finish` handler. WebKit never frees that animation, and its handler reaches the component. The patch clears the handler and the effect after the cancel.
+
+Svelte 5.63.0 still leaves the handler. `src/lib/test/svelte-transition-patch.test.ts` fails if a version bump drops the patch.
+
 ## `vaul-svelte`
 
 Drawers bounced back into view during the close animation. A `pointerout` that ended a drag while the pointer was still captured and a `swipeAmount` of `0` read as absent.
@@ -25,6 +31,8 @@ See [huntabyte/vaul-svelte#139](https://github.com/huntabyte/vaul-svelte/issues/
 A press on a toast that can't be dismissed still set `swiping`, and `pointerup` returns early for such a toast, so it stayed in the swiping state. A pointer the browser cancelled, for example when a touch turned into a scroll, never ended the drag either. The patch skips the swipe start for a toast that can't be dismissed and ends the drag on `pointercancel`.
 
 The toast region's accessible name was `containerAriaLabel` followed by the hotkey in sonner's own spelling ("Notifications alt+T"), so a translated name still ended in English. The patch makes `containerAriaLabel` the whole name and moves the hotkey to `aria-keyshortcuts` in ARIA's spelling ("Alt+T"), built from the `hotkey` prop.
+
+A toast ran out while keyboard focus was inside it, which dropped focus to the page, and a toaster opened with the hotkey never let its toasts run out again. The patch holds the timers while a toast has keyboard focus, lets them go once focus leaves, and hands focus back to where it was when the focused toast closes. A window in the background keeps its toast until the reader returns.
 
 Per-position stacking, which this patch used to carry, is upstream since 1.2.0.
 

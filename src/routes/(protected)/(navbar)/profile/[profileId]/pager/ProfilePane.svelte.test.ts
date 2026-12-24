@@ -198,9 +198,41 @@ describe("ProfilePane failures", () => {
 		const { section } = renderPane({ active: true, row: gridRow() });
 		await flush();
 
-		expect(screen.getByText("You have hidden this user")).not.toBeNull();
+		expect(headingElement(section)?.textContent?.trim()).toBe(
+			"You have hidden this user",
+		);
 		expect(section.querySelector("img")).toBeNull();
-		expect(headingElement(section)).toBeNull();
+	});
+});
+
+describe("ProfilePane locked profile", () => {
+	const LOCKED_LABEL =
+		"This profile is too far away for a free Grindr account";
+
+	function photoRow(section: HTMLElement): HTMLElement {
+		return section.querySelector<HTMLElement>(PHOTO_ROW)!;
+	}
+
+	it("explains in place of the photos why Grindr returns the profile only in part", async () => {
+		getProfileMock.mockResolvedValue({
+			...fullProfile({ profileId: PROFILE_ID }),
+			profileType: "PARTIAL",
+		});
+		const { section } = renderPane({ active: true, row: gridRow() });
+		await flush();
+
+		expect(within(photoRow(section)).getByText(LOCKED_LABEL)).toBeTruthy();
+		expect(photoSources(section)).toEqual([]);
+	});
+
+	it("keeps the silhouette for a full profile without photos", async () => {
+		getProfileMock.mockResolvedValue(
+			fullProfile({ profileId: PROFILE_ID }),
+		);
+		const { section } = renderPane({ active: true, row: gridRow() });
+		await flush();
+
+		expect(within(photoRow(section)).queryByText(LOCKED_LABEL)).toBeNull();
 	});
 });
 

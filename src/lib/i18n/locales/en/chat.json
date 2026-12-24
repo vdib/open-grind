@@ -69,11 +69,14 @@
 	},
 	"message": {
 		"a11y": {
-			"actions": "Message actions"
+			"actions": "Message actions",
+			"you": "You",
+			"inReplyTo": "In reply to"
 		},
 		"status": {
 			"sending": "Sending…",
 			"notSent": "Not sent",
+			"notSentOutOfReach": "Not sent: too far away for a free Grindr account",
 			"readAt": "Read {{time}}",
 			"sentAt": "Sent {{time}}"
 		},
@@ -186,7 +189,9 @@
 				"unmute": "Unmute"
 			},
 			"a11y": {
-				"actions": "Conversation actions"
+				"actions": "Conversation actions",
+				"muted": "Muted",
+				"pinned": "Pinned"
 			}
 		},
 		"selectionBar": {

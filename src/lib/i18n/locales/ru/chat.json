@@ -215,13 +215,16 @@
 	},
 	"message": {
 		"a11y": {
-			"actions": "Действия с сообщением"
+			"actions": "Действия с сообщением",
+			"you": "Вы",
+			"inReplyTo": "В ответ на:"
 		},
 		"status": {
 			"sending": "Отправка…",
 			"notSent": "Не отправлено",
 			"readAt": "Прочитано {{time}}",
-			"sentAt": "Отправлено {{time}}"
+			"sentAt": "Отправлено {{time}}",
+			"notSentOutOfReach": "Не отправлено: слишком далеко для бесплатного аккаунта Grindr"
 		},
 		"contextMenu": {
 			"doubleTapToReact": "Нажмите дважды, чтобы оценить <fireIcon>огоньком</fireIcon>",
@@ -337,7 +340,9 @@
 				"unmute": "Включить уведомления"
 			},
 			"a11y": {
-				"actions": "Действия с диалогом"
+				"actions": "Действия с диалогом",
+				"muted": "Уведомления выключены",
+				"pinned": "Закреплен"
 			}
 		},
 		"selectionBar": {

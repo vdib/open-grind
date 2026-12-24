@@ -8,6 +8,7 @@ The Linux, Windows, macOS and iOS recipes need a checkout with submodules — `g
     - [Trusting the build environment](#trusting-the-build-environment)
         - [Verifying Nix and flake.lock](#verifying-nix-and-flakelock)
         - [Verifying the Gradle wrapper jar](#verifying-the-gradle-wrapper-jar)
+    - [Rebuilds on GitHub](#rebuilds-on-github)
     - [Pinned inputs](#pinned-inputs)
     - [Android](#android)
     - [Linux](#linux)
@@ -38,6 +39,18 @@ shasum -a 256 src-tauri/gen/android/gradle/wrapper/gradle-wrapper.jar
 # -> ad16bca46cb71bb5887c546860d93992aeee35c1fdaf4a242b0a612375d937e0
 # Compare against Gradle's published checksums at https://gradle.org/release-checksums/#8.14.6
 ```
+
+## Rebuilds on GitHub
+
+GitHub rebuilds every release after v0.1.0-rc.2.1 from its signed tag in the [official mirror](https://github.com/open-grind/open-grind), macOS and iOS included. Maintainers sign a release only if GitHub built the same files. Once it is published, GitHub compares the published files with its own builds and attests them.
+
+Check the attestation of a downloaded file with the [GitHub CLI](https://cli.github.com):
+
+```bash
+gh attestation verify /path/to/file --repo open-grind/open-grind
+```
+
+A valid attestation means that this file passed the comparison. The APKs and the macOS zip are signed after the build, so they are compared as described in [Android](#android) and [macOS](#macos).
 
 ## Pinned inputs
 
@@ -227,7 +240,7 @@ fi
 ## macOS
 
 - **Canonical builder:** macOS on Apple Silicon
-- **Official releases:** Built locally, not attested
+- **Official releases:** Built locally; releases after v0.1.0-rc.2.1 are also [rebuilt on GitHub](#rebuilds-on-github)
 - Cross-compilation table **for macOS builds**:
 
     |          | On x86_64 | on arm64    |
@@ -247,7 +260,7 @@ fi
     | `lipo`, `install_name_tool`, `codesign_allocate` | `flake.lock` (nixpkgs `cctools`)                           |
     | App icon (`Assets.car`, `icon.icns`)             | `src-tauri/icons/`, committed (`actool` output varies)     |
 
-Releases are signed with a Developer ID of the Apple team [KEYS.md](./KEYS.md) publishes and notarized by Apple. `--resign-ad-hoc` checks that a release is notarized, carries only the microphone entitlement in `src-tauri/macos.entitlements.plist` and requires that team, then removes the notarization ticket and signs the app ad-hoc with the pinned `rcodesign`, which turns it back into the zip a local build produces.
+Releases are signed with a Developer ID of the Apple team [KEYS.md](./KEYS.md) publishes and notarized by Apple. `--resign-ad-hoc` checks that a release holds nothing but the app, is notarized, carries only the microphone entitlement in `src-tauri/macos.entitlements.plist` and requires that team, then removes the notarization ticket and signs the app ad-hoc with the pinned `rcodesign`, which turns it back into the zip a local build produces.
 
 ```bash
 # 1. Reproduce the zip locally
@@ -275,7 +288,7 @@ fi
 ## iOS
 
 - **Canonical builder:** macOS on Apple Silicon with Xcode 27.0 (build 27A266a, iOS SDK build 24A430) selected by `xcode-select`
-- **Official releases:** Built locally, not attested. Only the sideload IPA can be compared byte for byte: Apple encrypts (FairPlay) and re-signs TestFlight and AltStore PAL builds
+- **Official releases:** Built locally; releases after v0.1.0-rc.2.1 are also [rebuilt on GitHub](#rebuilds-on-github). Only the sideload IPA can be compared byte for byte: Apple encrypts (FairPlay) and re-signs TestFlight and AltStore PAL builds
 - Cross-compilation table **for iOS builds**:
 
     |          | On x86_64 | on arm64    |

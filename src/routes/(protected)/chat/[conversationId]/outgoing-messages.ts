@@ -1,10 +1,13 @@
+import { ProfileOutOfReachError } from "#lib/api/api-error.ts";
 import { appLifecycle } from "#lib/api/app-lifecycle.svelte.ts";
+import { showErrorToast } from "#lib/api/error-toast.ts";
 import { errorUrn } from "#lib/api/error-urn.ts";
 import { sendMessage } from "#lib/api/messaging/messages.ts";
 import {
 	offerEntitlementBypass,
 	reportRefusedDespiteBypass,
 } from "#lib/entitlements/bypass.svelte.ts";
+import { reachingProfile } from "#lib/grid/profile-reach.ts";
 import type { ConversationsState } from "#lib/chat/conversations-state.svelte.ts";
 import type {
 	ApiResponseMessage,
@@ -43,10 +46,19 @@ export function pendingMessage({
 	};
 }
 
-export function sendBeforeSuspending(
-	request: Parameters<typeof sendMessage>[0],
-): ReturnType<typeof sendMessage> {
-	const sending = sendMessage(request);
+export function sendBeforeSuspending({
+	message: outbound,
+	...request
+}: Parameters<typeof sendMessage>[0]): ReturnType<typeof sendMessage> {
+	const send = async () => {
+		const message =
+			typeof outbound === "function" ? await outbound() : outbound;
+		return await reachingProfile({
+			profileId: request.toUserId,
+			request: () => sendMessage({ ...request, message }),
+		});
+	};
+	const sending = send();
 	appLifecycle.finishBeforeSuspending(sending);
 	return sending;
 }
@@ -82,6 +94,10 @@ export async function deliver({
 			`Failed to send message${urn === null ? "" : ` (${urn})`}`,
 			error,
 		);
+		if (error instanceof ProfileOutOfReachError) {
+			showErrorToast({ error, id: "chat-out-of-reach" });
+			return;
+		}
 		if (
 			stillOpen() &&
 			typeof delivery.draft.outbound !== "function" &&

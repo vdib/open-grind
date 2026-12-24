@@ -103,8 +103,18 @@
 
 	--container-row: 9rem;
 
-	--text-2xs: 0.6875rem; /* 11px */
-	--text-3xs: 0.625rem; /* 10px */
+	--text-2xs: calc(0.6875rem * var(--text-scale, 1)); /* 11px */
+	--text-3xs: calc(0.625rem * var(--text-scale, 1)); /* 10px */
+	--text-xs: calc(0.75rem * var(--text-scale, 1));
+	--text-sm: calc(0.875rem * var(--text-scale, 1));
+	--text-base: calc(1rem * var(--text-scale, 1));
+	--text-lg: calc(1.125rem * var(--text-scale, 1));
+	--text-xl: calc(1.25rem * var(--text-scale, 1));
+	--text-2xl: calc(1.5rem * var(--text-scale, 1));
+	--text-3xl: calc(1.875rem * var(--text-scale, 1));
+	--text-4xl: calc(2.25rem * var(--text-scale, 1));
+	--text-5xl: calc(3rem * var(--text-scale, 1));
+	--text-6xl: calc(3.75rem * var(--text-scale, 1));
 
 	--spacing-avatar: 37.5px;
 	--spacing-list-rail: var(--list-rail);
@@ -114,7 +124,6 @@
 @theme {
 	--breakpoint-split: 560px;
 	--breakpoint-settings-dialog: 424px;
-	--breakpoint-narrow-phone: 400px;
 	--breakpoint-selection-bar-compact: 350px;
 	--breakpoint-selection-bar-collapse: 300px;
 	--breakpoint-cramped: 250px;
@@ -154,12 +163,12 @@
 }
 
 /* .photo-grid column-count thresholds, queried against the nearest
-   @container/photo-grid ancestor. Values are the former viewport breakpoints
-   (360/640/768/1024/1280) minus 2rem page padding (p-4) so full-page grids
-   keep the same column counts (modulo a classic scrollbar's width, which
+   @container/photo-grid ancestor. Values are viewport widths
+   (320/640/768/1024/1280) minus 2rem page padding (p-4) so full-page grids
+   change their column counts there (modulo a classic scrollbar's width, which
    viewport queries included but a container's content box does not). */
 @theme {
-	--container-grid3: 328px;
+	--container-grid3: 288px;
 	--container-grid4: 608px;
 	--container-grid5: 736px;
 	--container-grid6: 992px;
@@ -174,6 +183,14 @@
 	--container-gaymoji6: 448px;
 	--container-gaymoji7: 560px;
 	--container-gaymoji8: 672px;
+}
+
+/* 1rem as the system's text size draws it: 16px, or 32px with text at 200%.
+   Icons grow half as fast, so they still fit the boxes around them. */
+@property --text-rem {
+	syntax: "<length>";
+	inherits: true;
+	initial-value: 16px;
 }
 
 @layer base {
@@ -191,6 +208,25 @@
 	}
 	body {
 		@apply bg-background text-foreground;
+		font-size: var(--text-base);
+		--text-rem: calc(1lh / 1.5);
+		--icon-unit: max(--spacing(1), --spacing(0.5) + var(--text-rem) / 8);
+		--control-growth: max(
+			0px,
+			var(--text-rem) * 1.25 + --spacing(2) - --spacing(9)
+		);
+		--composer-line-height: max(
+			--spacing(11),
+			var(--text-rem) * 1.25 + --spacing(5.5)
+		);
+		--chat-header-height: max(
+			--spacing(19),
+			var(--text-rem) * 2.75 + --spacing(2)
+		);
+	}
+	svg,
+	[data-slot="checkbox"] {
+		--spacing: var(--icon-unit);
 	}
 	html {
 		@apply font-sans;
@@ -207,6 +243,7 @@ body {
 	-webkit-user-select: none;
 	-webkit-touch-callout: none;
 	--nav-height: 4rem;
+	--child-safety-bar-height: 4.5rem;
 	--slider-thumb-size: 1.5rem;
 	--selection-bar-height: 4.75rem;
 	--content-pb: calc(var(--nav-height) + var(--safe-area-bottom));
@@ -219,6 +256,11 @@ body {
 	text-rendering: geometricPrecision;
 	image-rendering: optimizeQuality;
 	shape-rendering: geometricPrecision;
+}
+
+:root[data-child-safety-bar],
+:root[data-child-safety-bar] body {
+	--nav-height: calc(4rem + var(--child-safety-bar-height));
 }
 
 :root[data-keyboard-shrinks-page],
@@ -462,7 +504,8 @@ textarea,
 }
 @utility scroll-pb-save-bar-clear {
 	scroll-padding-bottom: calc(
-		0.5rem + var(--content-pb) + var(--bar-content-gap) + --spacing(15)
+		0.5rem + var(--content-pb) + var(--bar-content-gap) + --spacing(15) +
+			var(--control-growth)
 	);
 }
 @utility scroll-pb-profile-bar-clear {
@@ -471,11 +514,15 @@ textarea,
 	);
 }
 @utility pt-header-clear-* {
-	padding-top: calc(--spacing(--value(integer)) + var(--bar-content-gap));
+	padding-top: calc(
+		--spacing(--value(integer)) + var(--bar-content-gap) +
+			var(--control-growth)
+	);
 }
 @utility scroll-pt-header-clear-* {
 	scroll-padding-top: calc(
-		--spacing(--value(integer)) + var(--bar-content-gap)
+		--spacing(--value(integer)) + var(--bar-content-gap) +
+			var(--control-growth)
 	);
 }
 @utility bottom-nav-clear {
@@ -511,7 +558,7 @@ textarea,
 		position: absolute;
 		top: 50%;
 		inset-inline-start: calc(
-			var(--icon-start, 0px) + var(--icon-size, 1.25rem) / 2
+			var(--icon-start, 0px) + var(--icon-size, var(--icon-unit) * 5) / 2
 		);
 		width: var(--icon-ring, 2.25rem);
 		height: var(--icon-ring, 2.25rem);
@@ -611,6 +658,22 @@ textarea,
 	color: var(--popover) !important;
 	border-radius: 1.25rem !important;
 	border: 1px solid var(--color-border) !important;
+	font-size: calc(13px * var(--text-scale, 1)) !important;
+	flex-wrap: wrap;
+}
+
+.toast[data-styled="true"] [data-content] {
+	flex-basis: 8em !important;
+}
+
+.toast[data-styled="true"] [data-button] {
+	height: auto !important;
+	min-height: calc(24px * var(--text-scale, 1));
+	font-size: calc(12px * var(--text-scale, 1)) !important;
+}
+
+.toast[data-styled="true"] [data-button] + [data-button] {
+	margin-inline-start: 0 !important;
 }
 
 .toast[data-styled="true"]:dir(rtl) {
@@ -629,8 +692,10 @@ textarea,
 	background-color: var(--color-secondary) !important;
 }
 
-:root:not([data-hover-pointer]) .toast [data-close-button] {
-	display: none;
+:root:not([data-hover-pointer])
+	.toast:not(.toast-lasting)
+	[data-close-button]:not(:focus-visible) {
+	clip-path: inset(50%);
 }
 
 .incoming-message-toast[data-sonner-toast] {
@@ -779,8 +844,8 @@ textarea,
 	--bd-panel: blur(24px);
 	--bd-chip: blur(40px);
 	--photo-blur-pill: url(#photo-blur-pill-40);
-	--photo-blur-circle: url(#photo-blur-tile-6) url(#photo-blur-circle-40);
-	--photo-blur-circle-light: url(#photo-blur-tile-1) url(#photo-blur-circle-8);
+	--photo-blur-circle: url(#photo-blur-tile-2) blur(10cqw);
+	--photo-blur-circle-light: url(#photo-blur-tile-1) blur(8px);
 	--glass-controls-bg: rgba(0, 0, 0, 0.4);
 	--glass-controls-subdued-bg: rgba(0, 0, 0, 0.2);
 	--scrim: none;
@@ -791,7 +856,6 @@ textarea,
 	--bd-panel: blur(16px);
 	--bd-chip: blur(24px);
 	--photo-blur-pill: url(#photo-blur-pill-24);
-	--photo-blur-circle: url(#photo-blur-tile-6) url(#photo-blur-circle-24);
 	--bar-content-gap: 0.75rem;
 }
 
@@ -1059,6 +1123,61 @@ textarea,
 			inset 3px 1px 5px rgba(255, 255, 255, 0.05),
 			inset 2px -1px 3px rgba(255, 255, 255, 0.2),
 			inset 1px 1px 5px rgba(0, 0, 0, 0.2);
+	}
+}
+
+@media (prefers-contrast: more) {
+	:root {
+		--muted-foreground: oklch(0.84 0 0);
+		--border: oklch(1 0 0 / 40%);
+		--input: oklch(1 0 0 / 40%);
+		--focus-ring: var(--foreground);
+	}
+}
+
+/* Windows contrast themes drop every fill, so whatever only a fill tells apart
+   takes a system color instead. */
+@media (forced-colors: active) {
+	[role="radio"][aria-checked="true"],
+	[role="tab"][aria-selected="true"],
+	[data-slot="toggle"][aria-pressed="true"],
+	[data-slot="button"][data-active],
+	[data-slot="navbar"] [aria-current="page"],
+	[data-slot="switch"][aria-checked="true"],
+	[data-slot="slider-range"],
+	[data-slot="progress-indicator"] {
+		forced-color-adjust: none;
+		border-color: Highlight;
+		background-color: Highlight;
+		color: HighlightText;
+	}
+
+	/* The tab's own active color would outrank this. */
+	[data-slot="navbar"] [aria-current="page"] {
+		color: HighlightText !important;
+	}
+
+	[data-slot="slider-track"],
+	[data-slot="progress"] {
+		outline: 1px solid CanvasText;
+	}
+
+	[data-slot="slider-thumb"],
+	[data-slot="switch-thumb"] {
+		forced-color-adjust: none;
+		background-color: CanvasText;
+	}
+
+	[data-slot="switch"][aria-checked="true"] [data-slot="switch-thumb"] {
+		background-color: HighlightText;
+	}
+
+	[data-slot="slider-thumb"] {
+		outline: 1px solid Canvas;
+	}
+
+	[data-slot="message-bubble"] {
+		outline: 1px solid CanvasText;
 	}
 }
 

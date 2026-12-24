@@ -1,7 +1,8 @@
 @reference "../../../layout.css";
 
 /*
- * Fixes PhotoSwipe off-centered spinner
+ * Fixes PhotoSwipe off-centered spinner. It must stop once the photo has
+ * loaded: an invisible animation still redraws every frame.
  */
 
 .pswp .pswp__preloader .pswp__icn {
@@ -11,6 +12,9 @@
 .pswp .pswp__preloader .pswp__icn > * {
 	transform-box: view-box;
 	transform-origin: center;
+}
+
+.pswp .pswp__preloader--active .pswp__icn > * {
 	animation: pswp-clockwise 600ms linear infinite;
 }
 
@@ -50,6 +54,10 @@
 	@apply inset-0 m-auto size-6 text-white;
 }
 
+.pswp--touch .pswp__button--arrow {
+	visibility: visible;
+}
+
 .pswp .pswp__button--arrow--prev {
 	left: var(--safe-area-left);
 }
@@ -68,4 +76,10 @@
 
 .pswp--ui-visible .pswp__reply-composer form {
 	pointer-events: auto;
+}
+
+.pswp .pswp__counter {
+	height: auto;
+	font-size: calc(14px * var(--text-scale, 1));
+	line-height: calc(30px * var(--text-scale, 1));
 }

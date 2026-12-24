@@ -108,6 +108,19 @@ describe("a push server that stopped working", () => {
 		expect(module.notificationSettings.relayConsentOpen).toBe(true);
 	});
 
+	it("turns notifications back on when agreed after they were turned off", async () => {
+		const { module, setUp } = await stoppedRelayToast();
+		preferences.stored.notificationsEnabled = false;
+
+		setUp();
+		await settled();
+		expect(module.notificationSettings.enabled).toBe(false);
+		await module.agreeToRelay();
+
+		expect(module.notificationSettings.enabled).toBe(true);
+		expect(module.notificationSettings.delivery).toBe("relay");
+	});
+
 	it("leaves the consent closed when the notification settings do not open", async () => {
 		appState.page.url = new URL("http://localhost/chat/42");
 		navigation.goto.mockRejectedValue(new Error("navigation aborted"));
@@ -239,6 +252,34 @@ describe("a push server that stopped working", () => {
 		expect(push.forgetRelay).not.toHaveBeenCalled();
 		expect(push.unregisterRelay).not.toHaveBeenCalled();
 		expect(push.enableRelay).not.toHaveBeenCalled();
+	});
+
+	it("follows the app to Slow Mode and says once that this version uses another push server", async () => {
+		push.maintainRelay
+			.mockResolvedValueOnce({ ...unpaired, stopped: "server-changed" })
+			.mockResolvedValue(unpaired);
+		push.currentMode
+			.mockResolvedValueOnce("fast")
+			.mockResolvedValue("slow");
+		push.currentFastSource
+			.mockResolvedValueOnce("relay")
+			.mockResolvedValue(null);
+		const module = await freshModule();
+
+		await module.reconcileNotifications();
+
+		expect(module.notificationSettings.delivery).toBe("slow");
+		expect(module.notificationSettings.fastSource).toBeNull();
+		expect(hintToast().label).toBe(failureLabels.relayStoppedServerChanged);
+		expect(hintToast().options?.action).toBeUndefined();
+		expect(push.forgetRelay).not.toHaveBeenCalled();
+		expect(push.unregisterRelay).not.toHaveBeenCalled();
+		expect(push.enableRelay).not.toHaveBeenCalled();
+
+		await module.reconcileNotifications();
+
+		expect(push.maintainRelay).toHaveBeenCalledTimes(2);
+		expect(sonner.toast.error).toHaveBeenCalledOnce();
 	});
 
 	it("opens the app update from the outdated toast", async () => {

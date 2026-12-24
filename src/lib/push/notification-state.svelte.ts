@@ -6,6 +6,7 @@ import type {
 	FastSource,
 	NotificationMode,
 	PushServer,
+	RelaySetupStage,
 } from "./types";
 
 type Phase = "idle" | "working";
@@ -22,6 +23,7 @@ export const notificationState = $state<{
 	playServices: boolean | null;
 	pushServer: PushServer | null;
 	relayConsentOpen: boolean;
+	relaySetupStage: RelaySetupStage | null;
 }>({
 	mode: "slow",
 	phase: "idle",
@@ -32,6 +34,7 @@ export const notificationState = $state<{
 	playServices: null,
 	pushServer: null,
 	relayConsentOpen: false,
+	relaySetupStage: null,
 });
 
 export function offersDeliveryModes(): boolean {
@@ -59,6 +62,10 @@ export function offersSlowMode(): boolean {
 	}
 }
 
+export function deliversOnlyThroughRelay(): boolean {
+	return offersDeliveryModes() && !offersSlowMode();
+}
+
 export function busy(): boolean {
 	return (
 		notificationState.phase !== "idle" ||
@@ -68,6 +75,7 @@ export function busy(): boolean {
 }
 
 export function currentDelivery(): DeliveryOption | null {
+	if (deliversOnlyThroughRelay()) return "relay";
 	return notificationState.mode === "slow"
 		? "slow"
 		: notificationState.fastSource;
@@ -109,5 +117,8 @@ export const notificationSettings = {
 	},
 	get relayConsentOpen(): boolean {
 		return notificationState.relayConsentOpen;
+	},
+	get relaySetupStage(): RelaySetupStage | null {
+		return notificationState.relaySetupStage;
 	},
 };

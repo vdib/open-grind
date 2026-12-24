@@ -9,7 +9,6 @@
 	import Label from "#lib/components/ui/label/label.svelte";
 	import Switch from "#lib/components/ui/switch/switch.svelte";
 	import { t } from "#lib/i18n/index.ts";
-	import { dismissOnBackGesture } from "#lib/platform/back-gesture-event.svelte.ts";
 
 	let redact = $state(true);
 
@@ -18,18 +17,18 @@
 		redact = true;
 	}
 
-	dismissOnBackGesture({ active: () => copyErrorConfirmState.open, dismiss });
-
 	const preview = $derived(
 		getErrorText(copyErrorConfirmState.error, { redact }),
 	);
 </script>
 
 <AlertDialog.Root
-	bind:open={copyErrorConfirmState.open}
-	onOpenChange={(open) => {
-		if (!open) dismiss();
-	}}
+	bind:open={
+		() => copyErrorConfirmState.open,
+		(next) => {
+			if (!next) dismiss();
+		}
+	}
 >
 	<AlertDialog.Content
 		class="z-modal shrink-0 max-sm:max-w-[calc(100%-2rem-var(--safe-area-left)-var(--safe-area-right))]!"
@@ -62,7 +61,11 @@
 						{t("feedback.copyErrorConfirm.redact")}
 					</span>
 				</Label>
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 				<div
+					role="region"
+					tabindex="0"
+					aria-label={t("feedback.copyErrorConfirm.a11y.preview")}
 					class="max-h-[max(40dvh,160px)] min-h-0 w-full overflow-auto border border-border/30 -outline-offset-2"
 				>
 					<pre

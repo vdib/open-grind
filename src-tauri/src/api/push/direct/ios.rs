@@ -59,6 +59,7 @@ const FAST_SOURCE_KEY: &str = "push-direct.fast-source";
 const WAKE_NOTICE_KEY: &str = "push-direct.pause";
 const WAKE_NOTICE_WAITING: &str = "waiting";
 const WAKE_NOTICE_SHOWN: &str = "noticed";
+const SERVER_CHANGE_NOTICE_KEY: &str = "push-direct.server-changed";
 const FAST: &str = "fast";
 const SLOW: &str = "slow";
 const RELAY: &str = "relay";
@@ -118,6 +119,10 @@ impl Device for IosDevice {
 
 	fn server(&self) -> Option<PushClient> {
 		PushClient::new(&PUSH_SERVER).ok()
+	}
+
+	fn server_url(&self) -> &'static str {
+		PUSH_SERVER.url
 	}
 
 	fn spawner(&self) -> TauriSpawner {
@@ -261,6 +266,18 @@ impl Device for IosDevice {
 			UNUserNotificationCenter::currentNotificationCenter()
 				.addNotificationRequest_withCompletionHandler(&request, None);
 		});
+	}
+
+	fn server_change_notice(&self) -> bool {
+		NSUserDefaults::standardUserDefaults()
+			.boolForKey(&NSString::from_str(SERVER_CHANGE_NOTICE_KEY))
+	}
+
+	fn save_server_change_notice(&self, pending: bool) {
+		NSUserDefaults::standardUserDefaults().setBool_forKey(
+			pending,
+			&NSString::from_str(SERVER_CHANGE_NOTICE_KEY),
+		);
 	}
 
 	fn withdraw_wake_notice(&self) {
@@ -530,12 +547,12 @@ pub async fn relay_drop_orphans(app: &AppHandle) -> Result<(), PushError> {
 	flow::drop_orphans(&of(app)).await
 }
 
-pub async fn relay_status(app: &AppHandle) -> RelayStatus {
-	flow::status(&of(app)).await
+pub async fn relay_status(app: &AppHandle) -> Result<RelayStatus, PushError> {
+	Ok(flow::status(&of(app)).await)
 }
 
-pub async fn relay_maintain(app: &AppHandle) -> RelayStatus {
-	flow::maintain(&of(app), CheckTrigger::AppOpened).await
+pub async fn relay_maintain(app: &AppHandle) -> Result<RelayStatus, PushError> {
+	Ok(flow::maintain(&of(app), CheckTrigger::AppOpened).await)
 }
 
 pub fn notifications_enabled(app: &AppHandle) -> bool {
@@ -595,12 +612,12 @@ pub fn categories(app: &AppHandle) -> Result<Vec<PushCategory>, PushError> {
 	flow::categories(&of(app))
 }
 
-pub fn set_category(
+pub async fn set_category(
 	app: &AppHandle,
-	category: &str,
+	category: String,
 	enabled: bool,
 ) -> Result<(), PushError> {
-	flow::set_category(&of(app), category, enabled)
+	flow::set_category(&of(app), &category, enabled)
 }
 
 fn permission_of(status: UNAuthorizationStatus) -> NotificationPermission {

@@ -6,11 +6,13 @@
 	import { untrack } from "svelte";
 	import type { HTMLAttributes } from "svelte/elements";
 
+	import { onProfileLoad } from "#lib/api/users/profile-loads.ts";
 	import { getProfile, onProfileEdit } from "#lib/api/users/profiles.ts";
 	import { getOrCreateConversationsState } from "#lib/chat/conversations-context.svelte.ts";
 	import BrokenUserAvatar from "#lib/components/profile/BrokenUserAvatar.svelte";
 	import UserAvatar from "#lib/components/profile/UserAvatar.svelte";
 	import SplashIcon from "#lib/components/right-now/SplashIcon.svelte";
+	import { fitNavbarTabs } from "#lib/components/shared/navbar-tab-fit.ts";
 	import ProgressiveBlur from "#lib/components/shared/ProgressiveBlur.svelte";
 	import { Badge } from "#lib/components/ui/badge/index.ts";
 	import { tabsListVariants } from "#lib/components/ui/tabs/index.ts";
@@ -18,10 +20,13 @@
 	import { getTapsState } from "#lib/interest/taps-state.svelte.ts";
 	import { softKeyboardShrinksPage } from "#lib/platform/soft-keyboard.svelte.ts";
 	import { returnTo } from "#lib/util/history.ts";
+	import { mediaRetry } from "#lib/util/media-retry.svelte.ts";
 	import { isWithin } from "#lib/util/pathname.ts";
 	import { isPlainClick } from "#lib/util/plain-click.ts";
 	import { RovingFocusState } from "#lib/util/roving-focus-state.svelte.ts";
 	import { bottomChrome } from "#lib/util/screen-chrome.svelte.ts";
+	import type { Profile } from "#lib/model/users/profiles.ts";
+	import { TabLabelFitState } from "./tab-label-fit.svelte";
 
 	let {
 		ourProfileId,
@@ -31,19 +36,65 @@
 
 	const TABS = ["browse", "rightNow", "interest", "inbox", "me"] as const;
 
-	let myProfilePhotos = $state(
-		untrack(() =>
+	let compactTabs = $state(false);
+	const fitTabs = fitNavbarTabs({
+		compact: () => untrack(() => compactTabs),
+		setCompact: (compact) => {
+			compactTabs = compact;
+		},
+	});
+
+	let myProfilePhotosFailed = $state(false);
+	let myProfilePhotosShown = false;
+	let myProfilePhotos = $state(untrack(loadMyProfilePhotos));
+
+	function loadMyProfilePhotos(): Promise<Profile["medias"]> {
+		return showMyProfilePhotos(
 			getProfile(ourProfileId).then((profile) => profile.medias),
-		),
-	);
+		);
+	}
+
+	function showMyProfilePhotos(
+		photos: Promise<Profile["medias"]>,
+	): Promise<Profile["medias"]> {
+		myProfilePhotosFailed = false;
+		myProfilePhotosShown = false;
+		photos.then(
+			() => {
+				if (myProfilePhotos === photos) myProfilePhotosShown = true;
+			},
+			() => {
+				if (myProfilePhotos === photos) myProfilePhotosFailed = true;
+			},
+		);
+		return photos;
+	}
 
 	$effect(() =>
 		onProfileEdit(({ profileId, patch }) => {
 			if (profileId !== ourProfileId || patch.medias === undefined)
 				return;
-			myProfilePhotos = Promise.resolve(patch.medias);
+			myProfilePhotos = showMyProfilePhotos(
+				Promise.resolve(patch.medias),
+			);
 		}),
 	);
+
+	$effect(() =>
+		onProfileLoad(({ profileId, profile }) => {
+			if (profileId !== ourProfileId || myProfilePhotosShown) return;
+			myProfilePhotos = showMyProfilePhotos(
+				Promise.resolve(profile.medias),
+			);
+		}),
+	);
+
+	$effect(() => {
+		void mediaRetry.generation;
+		if (untrack(() => myProfilePhotosFailed)) {
+			myProfilePhotos = untrack(loadMyProfilePhotos);
+		}
+	});
 
 	const conversations = untrack(() =>
 		getOrCreateConversationsState(ourProfileId),
@@ -86,6 +137,11 @@
 		restingKey: () => currentSection ?? TABS[0],
 	});
 
+	const labels = new TabLabelFitState({
+		label: '[data-slot="navbar-tab-label"]',
+		linePx: 16,
+	});
+
 	function tabNavigation({
 		href,
 		landsOn = href,
@@ -117,6 +173,12 @@
 	</span>
 {/snippet}
 
+{#snippet dot(meaning: string)}
+	<Badge class="absolute inset-e-2 top-1 size-2.5 rounded-full p-0">
+		<span class="sr-only">{meaning}</span>
+	</Badge>
+{/snippet}
+
 <ProgressiveBlur
 	{...attachments}
 	data-slot="navbar"
@@ -133,13 +195,23 @@
 		aria-label={t("shell.navBar.a11y.sections")}
 		class="flex justify-center gap-2 px-1"
 		{@attach tabs.container}
+		{@attach fitTabs}
 	>
 		<div
+			data-slot="navbar-tabs"
+			data-compact={compactTabs ? "" : undefined}
 			class={[
 				tabsListVariants({ variant: "default" }),
 				"links min-w-0 [&>a>svg]:size-5!",
 			]}
+			data-labels={labels.fit}
+			{@attach labels.tabs}
 		>
+			<span
+				class="invisible absolute text-xs"
+				aria-hidden="true"
+				{@attach labels.gauge}>0</span
+			>
 			<a
 				href="/"
 				data-active={currentTab === "browse"}
@@ -177,9 +249,7 @@
 				<FireIcon weight="fill" />
 				{@render label(t("common.sections.interest"))}
 				{#if hasUnseenTaps}
-					<Badge
-						class="absolute inset-e-2 top-1 size-2.5 rounded-full p-0"
-					/>
+					{@render dot(t("shell.navBar.a11y.newTaps"))}
 				{/if}
 			</a>
 			<a
@@ -192,14 +262,13 @@
 				<ChatCircleIcon weight="fill" />
 				{@render label(t("shell.navBar.tabs.inbox"))}
 				{#if hasUnread}
-					<Badge
-						class="absolute inset-e-2 top-1 size-2.5 rounded-full p-0"
-					/>
+					{@render dot(t("shell.navBar.a11y.unreadMessages"))}
 				{/if}
 			</a>
 		</div>
 		<a
 			href="/settings"
+			data-slot="navbar-me"
 			aria-label={t("shell.navBar.a11y.me")}
 			aria-current={currentSection === "me" ? "page" : undefined}
 			onclick={tabNavigation({ href: "/settings" })}
@@ -233,7 +302,19 @@
 	@reference "$layout";
 
 	.links a {
-		@apply relative inline-flex h-[calc(100%-1px)] max-w-max min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full border border-transparent! px-3 py-1 text-xs whitespace-nowrap text-foreground/60 transition-colors group-data-vertical/tabs:rounded-2xl group-data-vertical/tabs:px-3 group-data-vertical/tabs:py-1.5 hover:bg-input/20 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none max-narrow-phone:px-2 dark:text-muted-foreground dark:hover:bg-input/20 data-active:font-medium data-active:text-foreground dark:data-active:border-input dark:data-active:text-accent [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4;
+		@apply relative inline-flex h-[calc(100%-1px)] max-w-max min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full border border-transparent! px-3 py-1 text-xs whitespace-nowrap text-foreground/60 transition-colors group-data-vertical/tabs:rounded-2xl group-data-vertical/tabs:px-3 group-data-vertical/tabs:py-1.5 hover:bg-input/20 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none dark:text-muted-foreground dark:hover:bg-input/20 data-active:font-medium data-active:text-foreground dark:data-active:border-input dark:data-active:text-accent [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4;
+	}
+
+	.links[data-compact] a {
+		@apply px-2;
+	}
+
+	.links[data-labels="tight"] a {
+		@apply px-1;
+	}
+
+	.links[data-labels="currentOnly"] a:not([data-active="true"]) .label {
+		@apply sr-only;
 	}
 
 	.label {

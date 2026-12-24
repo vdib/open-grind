@@ -5,15 +5,19 @@ const {
 	sendMessageMock,
 	offerBypassMock,
 	reportRefusedMock,
+	showErrorToastMock,
 } = vi.hoisted(() => ({
 	getConversationMock: vi.fn(),
 	sendMessageMock: vi.fn(),
 	offerBypassMock:
 		vi.fn<(request: { reason: string }) => Promise<LocationLease | null>>(),
 	reportRefusedMock: vi.fn<(error: unknown) => void>(),
+	showErrorToastMock: vi.fn<(toast: { error: unknown }) => void>(),
 }));
 
-vi.mock("#lib/api/error-toast.ts", () => ({ showErrorToast: vi.fn() }));
+vi.mock("#lib/api/error-toast.ts", () => ({
+	showErrorToast: showErrorToastMock,
+}));
 vi.mock("#lib/entitlements/bypass.svelte.ts", () => ({
 	offerEntitlementBypass: offerBypassMock,
 	reportRefusedDespiteBypass: reportRefusedMock,
@@ -40,7 +44,8 @@ vi.mock("#lib/ws.svelte.ts", async (importOriginal) => ({
 	ws: { on: () => Promise.resolve(vi.fn()) },
 }));
 
-import { ApiError } from "#lib/api/api-error.ts";
+import { ApiError, ProfileOutOfReachError } from "#lib/api/api-error.ts";
+import { reactToMessage } from "#lib/api/messaging/messages.ts";
 import { Drafts } from "#lib/chat/drafts.svelte.ts";
 import { runningOn } from "#lib/test/platform.ts";
 import type { LocationLease } from "#lib/entitlements/honduras-hold.ts";
@@ -192,6 +197,30 @@ describe("ConversationState send failures", () => {
 			"Failed to send message (urn:gr:err:unauthorized_action)",
 			rejection,
 		);
+	});
+
+	it("explains with a toast when a message can't reach a distant profile, also on retry", async () => {
+		const refusal = rejectionWithBody({
+			status: 403,
+			body: { type: "urn:gr:err:unauthorized_action" },
+		});
+		const outOfReach = new ProfileOutOfReachError(refusal);
+		sendMessageMock.mockRejectedValue(outOfReach);
+
+		const state = create();
+		await flush();
+		state.send([outbound("Text", { text: "a" })]);
+		await flush();
+
+		expect(state.messages[0]?.status).toBe("error");
+		expect(showErrorToastMock).toHaveBeenCalledExactlyOnceWith({
+			error: outOfReach,
+			id: "chat-out-of-reach",
+		});
+
+		state.resendable(state.messages[0]!.messageId)?.();
+		await flush();
+		expect(showErrorToastMock).toHaveBeenCalledTimes(2);
 	});
 
 	it("offers the bypass once per photo when the day's allowance is used up", async () => {
@@ -541,5 +570,69 @@ describe("ConversationState send failures", () => {
 		expect(sendMessageMock).toHaveBeenCalledWith(
 			expect.objectContaining({ toUserId: PEER_ID }),
 		);
+	});
+});
+
+describe("ConversationState undoing a refused change", () => {
+	const page = (...ids: { id: string; at: number }[]) => ({
+		messages: ids.map(({ id, at }) => delivered(id, at)),
+		profile,
+		pageKey: null,
+		lastReadTimestamp: null,
+	});
+	const a = { id: "a", at: 1000 };
+	const b = { id: "b", at: 2000 };
+	const c = { id: "c", at: 3000 };
+	const d = { id: "d", at: 4000 };
+	const idsOf = (state: ConversationState) =>
+		state.messages.map((m) => m.messageId);
+
+	async function opened() {
+		getConversationMock.mockResolvedValue(page(c, b, a));
+		const state = create();
+		await flush();
+		return state;
+	}
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+	});
+
+	it("takes back a reaction that could not be sent", async () => {
+		const state = await opened();
+		vi.mocked(reactToMessage).mockRejectedValueOnce(new Error("offline"));
+
+		await expect(
+			state.reactTo({ messageId: "b", reactionType: 1 }),
+		).rejects.toThrow("offline");
+
+		expect(state.messages[1]?.reactions).toEqual([]);
+	});
+
+	it("puts a message back in its place after newer ones arrived", async () => {
+		const state = await opened();
+		const { revert } = state.remove("c");
+		getConversationMock.mockResolvedValue(page(d, b, a));
+		await state.refresh();
+
+		revert();
+
+		expect(idsOf(state)).toEqual(["d", "c", "b", "a"]);
+		expect(updatePreviewMock.mock.lastCall?.[0]).toMatchObject({
+			timestamp: d.at,
+		});
+	});
+
+	it("keeps a deleted message away from a refresh that still has it, until the delete fails", async () => {
+		const state = await opened();
+		const { revert } = state.remove("b");
+		await state.refresh();
+		expect(idsOf(state)).toEqual(["c", "a"]);
+
+		revert();
+		expect(idsOf(state)).toEqual(["c", "b", "a"]);
+
+		await state.refresh();
+		expect(idsOf(state)).toEqual(["c", "b", "a"]);
 	});
 });

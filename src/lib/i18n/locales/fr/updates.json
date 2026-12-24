@@ -149,7 +149,8 @@
 		"manualInstall": "La mise à jour est prête dans le Finder",
 		"updatedTo": "Mis à jour vers {{tag}}",
 		"changelog": "Appuyer pour voir les notes de version",
-		"upToDate": "Open Grind est à jour"
+		"upToDate": "Open Grind est à jour",
+		"downloadFromRelease": "Appuyer pour la télécharger depuis la page de la version"
 	},
 	"errors": {
 		"network": "Impossible de joindre le serveur de mise à jour",
@@ -230,7 +231,8 @@
 			"relayStoppedOutdated": "Mettez à jour Open Grind pour conserver les notifications du mode rapide.",
 			"relayStoppedAction": "Configurer",
 			"relayUpdateAction": "Mettre à jour",
-			"apnsRegistrationFailed": "Impossible d’activer les notifications. Réessayez."
+			"apnsRegistrationFailed": "Impossible d’activer les notifications. Réessayez.",
+			"relayStoppedServerChanged": "Le mode rapide est désactivé car cette version utilise un autre serveur push."
 		},
 		"paused": "Les notifications sont suspendues jusqu’à ce que vous ouvriez Open Grind."
 	},
@@ -240,6 +242,8 @@
 	"location": {
 		"title": "Déplacer Open Grind dans Applications",
 		"description": "Open Grind se met à jour sur place ; il doit donc être exécuté à partir de {{folder}}.",
-		"quit": "Quitter"
+		"quit": "Quitter",
+		"move": "Déplacer dans Applications",
+		"failed": "Open Grind n’a pas pu se déplacer. Dans le Finder, faites-le glisser dans le dossier Applications."
 	}
 }

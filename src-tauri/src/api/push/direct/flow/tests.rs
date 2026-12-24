@@ -11,8 +11,9 @@ use serde_json::json;
 use tokio::time::Instant;
 
 use super::super::test_support::{
-	first_boot, locked, other_boot, unavailable, FakeDevice, DEVICE_TOKEN,
-	FCM_TOKEN, NOW, OTHER_DEVICE_TOKEN, PROFILE, PROOF_CODE,
+	first_boot, locked, other_boot, unavailable, FakeDevice, CUSTOM_SERVER,
+	DEVICE_TOKEN, FCM_TOKEN, NOW, OFFICIAL_SERVER, OTHER_DEVICE_TOKEN, PROFILE,
+	PROOF_CODE,
 };
 use super::*;
 use crate::api::push::alone_in_the_grindr_lane;
@@ -541,11 +542,18 @@ async fn a_build_that_delivers_through_the_helper_answers_unsupported() {
 	let device = FakeDevice::new();
 	device.0.applicable.store(false, Ordering::SeqCst);
 
+	let unsupported = Err(PushError::UnsupportedPlatform);
+	assert_eq!(enable(&device, PROFILE).await, unsupported);
+	assert_eq!(register(&device).await, unsupported);
+	assert_eq!(unregister(&device).await, unsupported);
+	assert_eq!(forget(&device).await, unsupported);
+	assert_eq!(drop_orphans(&device).await, unsupported);
+	assert_eq!(set_category(&device, MESSAGES, false), unsupported);
+	assert_eq!(status(&device).await, RelayStatus::UNPAIRED);
 	assert_eq!(
-		enable(&device, PROFILE).await,
-		Err(PushError::UnsupportedPlatform)
+		maintain(&device, CheckTrigger::AppOpened).await,
+		RelayStatus::UNPAIRED
 	);
-	assert!(!status(&device).await.paired);
 }
 
 #[tokio::test(start_paused = true)]
@@ -560,6 +568,44 @@ async fn unregistering_deletes_the_grindr_tokens_and_keeps_the_pairing_retired()
 	assert!(device.unregistered().contains(&FCM_TOKEN.to_owned()));
 	assert!(reach_ledger(&device).retiring());
 	assert!(!reach_ledger(&device).registration_due());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sign_out_the_app_quit_in_registers_the_token_again_at_the_next_launch(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = paired().await;
+	register(&device).await.unwrap();
+	unregister(&device).await.unwrap();
+
+	let relaunched = device.relaunched(OFFICIAL_SERVER);
+
+	assert!(status(&relaunched).await.paired);
+	assert!(!reach_ledger(&relaunched).retiring());
+	assert!(reach_ledger(&relaunched).registration_due());
+	register(&relaunched).await.unwrap();
+	assert!(!reach_ledger(&relaunched).registration_due());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_turn_off_the_app_quit_in_registers_nothing_at_the_next_launch() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = paired().await;
+	register(&device).await.unwrap();
+	choose(
+		&device,
+		Choices {
+			notifications: false,
+			..choices(&device)
+		},
+	);
+	unregister(&device).await.unwrap();
+	let registered = device.registered();
+
+	let relaunched = device.relaunched(OFFICIAL_SERVER);
+	maintain(&relaunched, CheckTrigger::AppOpened).await;
+
+	assert_eq!(relaunched.registered(), registered);
 }
 
 #[tokio::test(start_paused = true)]
@@ -587,6 +633,80 @@ async fn a_choice_reads_back_as_it_was_made() {
 	choose(&device, wanted);
 
 	assert_eq!(choices(&device), wanted);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_update_to_another_push_server_stops_fast_mode_sends_the_new_server_nothing_and_says_so_once(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = paired().await;
+	register(&device).await.unwrap();
+	reach_ledger(&device)
+		.queue_unenroll(&RelayRecord {
+			p256dh: "BQueued".to_owned(),
+			credential: Credential::Auth("queued".to_owned()),
+		})
+		.unwrap();
+	let updated = device.relaunched(CUSTOM_SERVER);
+
+	let status = maintain(&updated, CheckTrigger::AppOpened).await;
+	tokio::time::sleep(Duration::from_secs(1)).await;
+
+	assert_eq!(status.stopped, Some(RelayStop::ServerChanged));
+	assert!(!status.paired);
+	assert_eq!(updated.choices().fast_source, None);
+	assert_eq!(updated.choices().mode, PushMode::Slow);
+	assert!(updated.unregistered().contains(&FCM_TOKEN.to_owned()));
+	assert!(locked(&updated.script().unenrolled).is_empty());
+	assert!(reach_ledger(&updated).orphaned_records().is_empty());
+	assert!(!updated.store().settings().enabled);
+	assert_eq!(
+		maintain(&updated, CheckTrigger::AppOpened).await.stopped,
+		None
+	);
+	assert_eq!(
+		maintain(&updated.relaunched(CUSTOM_SERVER), CheckTrigger::AppOpened)
+			.await
+			.stopped,
+		None
+	);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_pairing_stored_before_servers_were_remembered_counts_as_made_with_push_opengrind_org(
+) {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = paired().await;
+	assert_eq!(
+		device.store().string(SERVER).as_deref(),
+		Some(OFFICIAL_SERVER)
+	);
+	device
+		.store()
+		.edit(vec![Edit::Remove {
+			key: SERVER.to_owned(),
+		}])
+		.unwrap();
+
+	let official = device.relaunched(OFFICIAL_SERVER);
+	assert!(status(&official).await.paired);
+	assert_eq!(official.choices().fast_source, Some(FastSource::Relay));
+	assert!(!official.server_change_notice());
+
+	let custom = device.relaunched(CUSTOM_SERVER);
+	assert!(!status(&custom).await.paired);
+	assert!(custom.server_change_notice());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_pairing_made_with_the_server_of_this_build_stays_after_a_relaunch() {
+	let _lane = alone_in_the_grindr_lane().await;
+	let device = paired().await;
+	let relaunched = device.relaunched("https://push.opengrind.org/");
+
+	assert!(status(&relaunched).await.paired);
+	assert!(!relaunched.server_change_notice());
+	assert_eq!(relaunched.choices(), device.choices());
 }
 
 #[tokio::test(start_paused = true)]

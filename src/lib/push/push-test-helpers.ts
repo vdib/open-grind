@@ -1,5 +1,6 @@
 import { vi } from "vitest";
 
+import { runningOn } from "#lib/test/platform.ts";
 import type {
 	FastSource,
 	NotificationPermission,
@@ -116,6 +117,8 @@ export const failureLabels = {
 	relayStoppedUnverified:
 		"Fast Mode stopped because Open Grind’s server failed its security check.",
 	relayStoppedOutdated: "Update Open Grind to keep Fast Mode notifications.",
+	relayStoppedServerChanged:
+		"Fast Mode is off because this version uses a different push server.",
 	relayUpdateAction: "Update",
 };
 
@@ -216,6 +219,7 @@ export function brokenBy(broken: RelayBreak): RelayStatus {
 
 export const pushServer: PushServer = {
 	host: "push.opengrind.org",
+	official: true,
 	privacyPolicy: "https://opengrind.org/privacy#push-opengrind-org",
 };
 
@@ -258,6 +262,7 @@ export async function inFast(source: FastSource = "addon") {
 
 export function resetPushMocks(): void {
 	vi.clearAllMocks();
+	runningOn("android");
 	order.length = 0;
 	installListeners.clear();
 	stored.notificationsEnabled = true;
