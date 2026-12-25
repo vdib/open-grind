@@ -15,7 +15,8 @@ on:
 jobs:
   build-ios:
     name: Build iOS IPA (arm64)
-    runs-on: macos-latest
+    # The only hosted image with Xcode 27; macos-latest and macos-26 stop at 26.x
+    runs-on: xcode-27
     timeout-minutes: 90
 
     steps:

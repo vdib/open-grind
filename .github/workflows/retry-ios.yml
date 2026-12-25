@@ -1,0 +1,75 @@
+name: Retry iOS build without a Mac
+
+# GitHub often has no Mac with Xcode 27 free and gives up on the job after 15
+# minutes. This restarts the build until it gets a Mac. Builds that got a Mac
+# and failed, or that somebody cancelled, are left alone.
+on:
+  workflow_run:
+    workflows: ["Build iOS Sideload IPA"]
+    types: [completed]
+
+permissions:
+  actions: write # restart the run
+  checks: read # read why the job ended
+
+jobs:
+  retry:
+    name: Retry until a Mac is free
+    # One watcher follows all attempts of a run, so only the first starts it
+    if: ${{ github.event.workflow_run.run_attempt == 1 && github.event.workflow_run.conclusion != 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - name: Restart the build while no Mac is available
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          MAX_ATTEMPTS: 10
+          RETRY_DELAY: 600
+          POLL_DELAY: 60
+        run: |
+          run="repos/$REPO/actions/runs/$RUN_ID"
+          next=1
+          errors=0
+
+          # Tolerates brief API trouble, gives up when it persists
+          api_error() {
+            errors=$((errors + 1))
+            if [ "$errors" -ge 5 ]; then
+              echo "::error::giving up after $errors failed GitHub API calls in a row"
+              exit 1
+            fi
+            sleep "$POLL_DELAY"
+          }
+
+          while true; do
+            state=$(gh api "$run" --jq '"\(.run_attempt) \(.status) \(.conclusion)"') || { api_error; continue; }
+            read -r attempt status conclusion <<< "$state"
+            if [ "$attempt" -lt "$next" ] || [ "$status" != completed ]; then
+              errors=0
+              sleep "$POLL_DELAY"
+              continue
+            fi
+            if [ "$conclusion" = success ]; then
+              echo "::notice::attempt $attempt built the IPA"
+              exit 0
+            fi
+
+            job=$(gh api "$run/attempts/$attempt/jobs" --jq '.jobs[0].id') || { api_error; continue; }
+            reasons=$(gh api "repos/$REPO/check-runs/$job/annotations" --jq '.[].message') || { api_error; continue; }
+            if ! grep -q 'not acquired by Runner' <<< "$reasons"; then
+              echo "::notice::attempt $attempt did not end for lack of a Mac, not retrying"
+              exit 0
+            fi
+            if [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then
+              echo "::error::no Mac was free in $attempt attempts"
+              exit 1
+            fi
+
+            echo "Attempt $attempt got no Mac, retrying in $RETRY_DELAY seconds"
+            sleep "$RETRY_DELAY"
+            gh api --method POST "$run/rerun-failed-jobs" --silent || { api_error; continue; }
+            errors=0
+            next=$((attempt + 1))
+          done
